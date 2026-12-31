@@ -129,7 +129,7 @@ if($("tDeliveryLabel"))cfg.texts.deliveryLabel=$("tDeliveryLabel").value.trim();
 if($("tViewOrder"))cfg.texts.viewOrder=$("tViewOrder").value.trim();if($("tOrderBtn"))cfg.texts.orderButton=$("tOrderBtn").value.trim();if($("tGallery"))cfg.texts.galleryTitle=$("tGallery").value.trim();if($("tEmptyTitle"))cfg.texts.emptyTitle=$("tEmptyTitle").value.trim();if($("tEmptyText"))cfg.texts.emptyText=$("tEmptyText").value.trim()}
 editorDirty=true;
 localStorage.setItem(DRAFT_KEY,JSON.stringify({slug:SLUG,cfg:cfg,products:products,ts:Date.now()}));saveLocal()}catch(e){}}
-function restoreDraft(){try{var d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");
+function restoreDraft(maxAgeMs){try{var d=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");if(d&&maxAgeMs&&d.ts&&(Date.now()-d.ts>maxAgeMs))return false;
 if(d&&(!d.slug||d.slug===SLUG)&&Array.isArray(d.products)&&(d.products.length||products.length===0)){
 if(d.cfg)mergeCfg(d.cfg);
 products=d.products;editorDirty=true;
@@ -273,10 +273,21 @@ function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMont
 async function sha(t){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t.trim().toUpperCase()));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
 function sb(p,o){o=o||{};var ms=o.timeout||15000;delete o.timeout;
 o.headers=Object.assign({apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},o.headers||{});
-if(window.AbortController){var ctl=new AbortController();o.signal=ctl.signal;setTimeout(function(){ctl.abort()},ms)}
+if(window.AbortController){var ctl=new AbortController();o.signal=ctl.signal;var tm=setTimeout(function(){ctl.abort()},ms);
+return fetch(SB_URL+p,o).then(function(r){clearTimeout(tm);return r},function(e){clearTimeout(tm);if(e&&e.name==="AbortError")throw new Error("timeout: Supabase no respondió en "+Math.round(ms/1000)+" segundos");throw e})}
 return fetch(SB_URL+p,o)}
-async function sbJson(p,o){var r=await sb(p,o);var t=await r.text();if(!r.ok){var m="";try{var j=JSON.parse(t);m=j.message||j.hint||""}catch(e){}var er=new Error(m||("Error "+r.status));er.status=r.status;throw er}return t?JSON.parse(t):null}
-function plainErr(e){var m=String(e&&e.message||e||"");if(/cat_check|check constraint/i.test(m))return "la sección del producto no fue aceptada por la base de datos";if(/foreign key|not present/i.test(m))return "el negocio todavía no existe en la base de datos";if(/row-level security|permission|policy/i.test(m))return "la base de datos no dio permiso para guardar";if(/abort|timeout|network|fetch/i.test(m))return "se cortó la conexión";return m}
+async function sbJson(p,o){var r=await sb(p,o);var t=await r.text();if(!r.ok){var m="",code="";try{var j=JSON.parse(t);m=j.message||j.hint||j.error||"";code=j.code||"";if(j.details)m+=(m?" ":"")+j.details}catch(e){}var er=new Error(m||("Error "+r.status));er.status=r.status;er.code=code;throw er}return t?JSON.parse(t):null}
+function plainErr(e){var m=String(e&&e.message||e||""),st=e&&e.status,code=String(e&&e.code||"");
+if(/bucket not found|bucket.*no existe/i.test(m))return "falta el espacio de fotos/videos en Supabase (bucket fotos-menu): corre una sola vez el SQL nuevo en Supabase";
+if(/configuracion|sitio_host|galeria|textos|secciones|opciones|clave_negocio_hash|column.*does not exist|PGRST204|42703/i.test(m+code))return "falta correr una sola vez el SQL nuevo en Supabase (faltan columnas de esta versión)";
+if(/relation .* does not exist|42P01/i.test(m+code))return "falta correr una sola vez el SQL nuevo en Supabase (falta una tabla)";
+if(/on conflict|unique|duplicate key|23505/i.test(m+code))return "la base de datos no tiene la regla de una fila por dirección: corre una sola vez el SQL nuevo en Supabase";
+if(st===413||/payload too large|request entity too large/i.test(m))return "el envío pesó demasiado (fotos muy grandes dentro de la configuración)";
+if(/cat_check|check constraint/i.test(m))return "la sección del producto no fue aceptada por la base de datos";
+if(/foreign key|not present/i.test(m))return "el negocio todavía no existe en la base de datos";
+if(/row-level security|permission|policy|42501/i.test(m+code))return "la base de datos no dio permiso para guardar: corre una sola vez el SQL nuevo en Supabase";
+if(/abort|timeout|network|fetch|failed/i.test(m))return "se cortó la conexión o Supabase tardó demasiado";
+return m}
 function normKey(k){return String(k||"").trim().toUpperCase().replace(/[\s_]+/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"")}
 function canonKey(k){return normKey(k).replace(/[^A-Z0-9]/g,"")}
 async function bizKeyHashes(k){var n=normKey(k),c=canonKey(k),forms=[c,n];
@@ -338,8 +349,8 @@ if(!avail.length){
 $("menu").innerHTML=html;startFx();var _hp=new URLSearchParams(location.search).get("producto");if(_hp&&!window._hlDone){var _el=document.getElementById("prod-"+_hp)||document.querySelector('[data-code="'+CSS.escape(_hp)+'"]')||Array.prototype.filter.call(document.querySelectorAll("[data-code]"),function(el){return el.dataset.code.slice(-7)===_hp})[0];if(_el){window._hlDone=true;setTimeout(function(){_el.scrollIntoView({behavior:"smooth",block:"center"})},350)}}
 var sbx=$("searchBox");if(sbx){sbx.oninput=function(){searchQ=this.value;var pos=this.selectionStart;render();var n=$("searchBox");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}}
 $("bg2Sec").hidden=!cfg.bg2;if(cfg.bg2)$("bg2Img").src=cfg.bg2;$("bg2Cap").hidden=!String(cfg.bg2Caption||"").trim();$("bg2Cap").textContent=cfg.bg2Caption||"";
-var gal=(cfg.gallery||[]).filter(function(g){return g.img});$("gallerySec").hidden=!gal.length;
-$("gallery").innerHTML=gal.map(function(g){return'<figure>'+(g.type==="video"?'<video class="ph" src="'+esc(g.img)+'" controls muted loop playsinline></video>':'<img src="'+esc(g.img)+'" alt="">')+(g.caption?'<figcaption>'+esc(g.caption)+'</figcaption>':"")+'</figure>'}).join("");
+var gal=(cfg.gallery||[]).map(function(g){g=g||{};var u=g.img||g.url||g.src||"";return{img:u,type:g.type||(/^data:video|\.(mp4|webm|mov)(\?|$)/i.test(u)?"video":"image"),caption:g.caption||g.texto||g.descripcion||""}}).filter(function(g){return g.img});$("gallerySec").hidden=!gal.length;
+$("gallery").innerHTML=gal.map(function(g){return'<figure>'+(g.type==="video"?'<video class="ph" src="'+esc(g.img)+'" controls muted loop playsinline></video>':'<img src="'+esc(g.img)+'" alt="" loading="lazy" onerror="this.style.display=\'none\'">')+(g.caption?'<figcaption>'+esc(g.caption)+'</figcaption>':"")+'</figure>'}).join("");
 var info=[];if(cfg.address)info.push("📍 "+esc(cfg.address));if(cfg.maps)info.push('<a target="_blank" href="'+esc(cfg.maps)+'">Cómo llegar</a>');
 contactList().filter(function(c){return c.call&&validMxPhone(c.number)}).forEach(function(c){info.push('📞 '+esc(c.label)+' <a href="tel:+52'+mxDigits(c.number)+'">'+esc(fmtPhone(c.number))+'</a>')});
 $("info").hidden=!info.length;$("info").innerHTML=info.join("<br>");renderEvents();renderSuggestion();updateBar()}
@@ -352,14 +363,15 @@ if(sig===scheduleSig&&scheduleTimer)return;scheduleSig=sig;clearInterval(schedul
 function show(){var el=$("scheduleText");el.className="scheduleText";void el.offsetWidth;el.textContent=rows[scheduleIdx%rows.length];if(rows.length>1&&cfg.schedule.effect!=="ninguno")el.classList.add("fx-"+cfg.schedule.effect)}
 show();if(rows.length>1){var sec=Math.max(2,Math.min(30,parseMoney(cfg.schedule.speed)||4));scheduleTimer=setInterval(function(){scheduleIdx=(scheduleIdx+1)%rows.length;show()},sec*1000)}}
 var eventTimer=null,eventIdx=-1,eventPhraseIdx=0,eventSig="";
-function renderEvents(){normalizeCfg();var ev=cfg.events,media=(ev.media||[]).filter(function(m){return m&&m.url}),phrases=String(ev.phrases||"").split(/\n+/).map(function(x){return x.trim()}).filter(Boolean),sec=$("eventsSec");if(!sec)return;
+function renderEvents(){normalizeCfg();var ev=cfg.events,media=(ev.media||[]).map(function(m){m=m||{};var u=m.url||m.img||m.src||"";return{url:u,type:m.type||(/^data:video|\.(mp4|webm|mov)(\?|$)/i.test(u)?"video":"image"),caption:m.caption||m.texto||m.descripcion||""}}).filter(function(m){return m.url}),phrases=String(ev.phrases||"").split(/\n+/).map(function(x){return x.trim()}).filter(Boolean),sec=$("eventsSec");if(!sec)return;
 var show=ev.on!==false&&(media.length||phrases.length);sec.hidden=!show;if(!show){clearInterval(eventTimer);eventTimer=null;eventSig="";return}
 $("eventsTitle").textContent=ev.title||"";$("eventsTitle").hidden=!String(ev.title||"").trim();
 var sig=JSON.stringify([ev.title,ev.speed,ev.transition,ev.phrases,media]);if(sig===eventSig&&(eventTimer||$("eventStage").firstChild||$("eventPhrases").textContent))return;eventSig=sig;clearInterval(eventTimer);eventIdx=-1;eventPhraseIdx=0;
 function show(){var stage=$("eventStage"),ph=$("eventPhrases");
 if(media.length){var next=media.length===1?0:Math.floor(Math.random()*media.length);if(media.length>1&&next===eventIdx)next=(next+1)%media.length;eventIdx=next;var m=media[eventIdx];stage.hidden=false;
 stage.innerHTML=(m.type==="video"?'<video class="eventMedia fx-'+esc(ev.transition||"fundido")+'" src="'+esc(m.url)+'" autoplay muted loop playsinline></video>':'<img class="eventMedia fx-'+esc(ev.transition||"fundido")+'" src="'+esc(m.url)+'" alt="">')+(m.caption?'<div class="eventCaption">'+esc(m.caption)+'</div>':"");
-var vid=stage.querySelector("video");if(vid)vid.play().catch(function(){})}else{stage.hidden=true;stage.innerHTML=""}
+var vid=stage.querySelector("video");if(vid){var pr=vid.play();if(pr&&pr.catch)pr.catch(function(){})}
+var im=stage.querySelector("img");if(im)im.onerror=function(){if(media.length>1)show()}}else{stage.hidden=true;stage.innerHTML=""}
 if(phrases.length){ph.hidden=false;ph.textContent=phrases[eventPhraseIdx%phrases.length];eventPhraseIdx++}else{ph.hidden=true;ph.textContent=""}}
 show();if(media.length>1||phrases.length>1){var sec2=Math.max(2,Math.min(30,parseMoney(ev.speed)||4));eventTimer=setInterval(show,sec2*1000)}}
 function renderSuggestion(){normalizeCfg();var sg=cfg.suggestion,sec=$("suggestSec");if(!sec)return;var show=sg.on!==false&&String(sg.message||"").trim()&&(waNum()||fbUrl());sec.hidden=!show;if(!show)return;
@@ -499,21 +511,22 @@ var full={slug:SLUG,sitio_host:SITE_HOST,configuracion:cloudCfg,nombre:displayNa
 direccion:cfg.address||"",maps_url:cfg.maps||"",giro:cfg.giro,bg_image:cfg.bg||"",youtube_url:cfg.youtube||"",game_url:cfg.game||"",domicilio:!!cfg.delivery,
 costo_envio:parseMoney(cfg.deliveryCost),delivery_minutes:parseMoney(cfg.deliveryMinutes),delivery_note:txt("deliveryLegend")||"",
 frase:cfg.frase||"",musica_url:cfg.music||"",promos:cfg.promos,galeria:cfg.gallery,clave_negocio_hash:cfg.bizKeyHash||"",
-textos:Object.assign({},cfg.texts,{_cfg:JSON.stringify(cloudCfg),_effects:JSON.stringify(cfg.effects||{}),_phones:JSON.stringify(contactList()),_autoReply:cfg.autoReply||"",_theme:JSON.stringify(cfg.theme||{})}),secciones:secLabels(),opciones:cfg.actions};
-try{await sbJson("/rest/v1/negocios?on_conflict=slug",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:JSON.stringify(full)});await syncBizKeyOnce();legacySourceSlug="";cfg.legacyPending="";return true}catch(e){}
+textos:Object.assign({},cfg.texts,{_effects:JSON.stringify(cfg.effects||{}),_phones:JSON.stringify(contactList()),_autoReply:cfg.autoReply||"",_theme:JSON.stringify(cfg.theme||{})}),secciones:secLabels(),opciones:cfg.actions};
+var fullErr=null;
+try{await sbJson("/rest/v1/negocios?on_conflict=slug",{method:"POST",timeout:20000,headers:{Prefer:"resolution=merge-duplicates"},body:JSON.stringify(full)});await syncBizKeyOnce();legacySourceSlug="";cfg.legacyPending="";return{ok:true,mode:"completo",error:""}}catch(e){fullErr=e}
 var core={slug:SLUG,nombre:full.nombre,whatsapp:full.whatsapp,game_url:full.game_url,youtube_url:full.youtube_url,bg_image:full.bg_image,delivery_minutes:full.delivery_minutes,
 delivery_note:(txt("deliveryLegend")||"")+"\n<!--CFG:"+JSON.stringify(cloudCfg)+"-->"};
-try{await sbJson("/rest/v1/negocios?on_conflict=slug",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:JSON.stringify(core)});await syncBizKeyOnce();legacySourceSlug="";cfg.legacyPending="";return true}catch(e2){return false}}
+try{await sbJson("/rest/v1/negocios?on_conflict=slug",{method:"POST",timeout:20000,headers:{Prefer:"resolution=merge-duplicates"},body:JSON.stringify(core)});await syncBizKeyOnce();legacySourceSlug="";cfg.legacyPending="";return{ok:true,mode:"compatible",error:plainErr(fullErr)}}catch(e2){return{ok:false,mode:"",error:plainErr(e2)+" (primer intento: "+plainErr(fullErr)+")"}}}
 var DB_CATS=["comidas","bebidas","extras"];
-function shrinkDataUrl(u,maxW,q){return new Promise(function(res){var img=new Image();img.onload=function(){try{var sc=Math.min(1,maxW/img.width),c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext("2d").drawImage(img,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",q))}catch(e){res(u)}};img.onerror=function(){res(u)};img.src=u})}
+function shrinkDataUrl(u,maxW,q){return new Promise(function(res){var done=false,img=new Image();function fin(v){if(!done){done=true;res(v)}}setTimeout(function(){fin(u)},10000);img.onload=function(){try{var sc=Math.min(1,maxW/img.width),c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));c.getContext("2d").drawImage(img,0,0,c.width,c.height);fin(c.toDataURL("image/jpeg",q))}catch(e){fin(u)}};img.onerror=function(){fin(u)};img.src=u})}
 async function pushProduct(p){
 var sec=catIndex(p),order=Number(p.sort||0);if(order>=1000)order=order%1000;if(!order)order=1;
 var img=p.img||"";
 if(img.indexOf("data:")===0&&img.length>380000){img=await shrinkDataUrl(img,720,.68);if(img.length>380000)img=await shrinkDataUrl(img,540,.55);p.img=img}
 function bodyWith(im){var d=p.descr||"";if(p.code)d+="\n[[CLAVE:"+p.code+"]]";if(String(p.priceText||"").trim())d+="\n[[PRECIO:"+encodeURIComponent(String(p.priceText).trim())+"]]";return{negocio_slug:SLUG,name:p.name,descr:d,price:parseMoney(p.priceText||p.price),cat:DB_CATS[sec%3],emoji:p.emoji||"🏪",img:im,available:p.available!==false,sort:(sec+1)*1000+order}}
 async function send(im){var body=bodyWith(im);
-if(p.id&&String(p.id).length>20)await sbJson("/rest/v1/productos?id=eq."+p.id,{method:"PATCH",body:JSON.stringify(body)});
-else{var rows=await sbJson("/rest/v1/productos",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(body)});if(rows&&rows[0])p.id=rows[0].id}}
+if(p.id&&String(p.id).length>20)await sbJson("/rest/v1/productos?id=eq."+encodeURIComponent(p.id),{method:"PATCH",timeout:12000,body:JSON.stringify(body)});
+else{var rows=await sbJson("/rest/v1/productos",{method:"POST",timeout:12000,headers:{Prefer:"return=representation"},body:JSON.stringify(body)});if(rows&&rows[0])p.id=rows[0].id}}
 try{await send(img)}catch(e){
 if(img&&img.indexOf("data:")===0){var small=await shrinkDataUrl(img,480,.5);
 try{await send(small);p.img=small;return}catch(e2){}
@@ -523,14 +536,72 @@ async function nextFolio(){try{var r=await sbJson("/rest/v1/rpc/siguiente_folio"
 var k="folio-"+todayKey();stats[k]=(stats[k]||0)+1;saveLocal();return stats[k]}
 function bump(kind){var k=todayKey();stats[k]=stats[k]||{visitas:0,pedidos:0};stats[k][kind]++;saveLocal();
 sb("/rest/v1/visitas",{method:"POST",body:JSON.stringify({negocio_slug:SLUG,tipo:kind})}).catch(function(){})}
-async function uploadFile(file,folder){if(file.size>50*1024*1024)throw new Error("El archivo pasa de 50 MB");var ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"bin",path=SLUG+"/"+folder+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+"."+ext;
-var r=await sb("/storage/v1/object/fotos-menu/"+path,{method:"POST",timeout:45000,headers:{"Content-Type":file.type||"application/octet-stream","x-upsert":"true"},body:file});
-if(!r.ok)throw new Error("upload");return SB_URL+"/storage/v1/object/public/fotos-menu/"+path}
-function fileToData(file){return new Promise(function(res,rej){var img=new Image(),url=URL.createObjectURL(file);
-img.onload=function(){var s=Math.min(1,800/img.width),c=document.createElement("canvas");c.width=img.width*s;c.height=img.height*s;
-c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);var d=c.toDataURL("image/jpeg",.72);if(d.length>380000)d=c.toDataURL("image/jpeg",.5);res(d)};img.onerror=rej;img.src=url})}
-async function photoUrl(f){try{return await uploadFile(f,"foto")}catch(e){return await fileToData(f)}}
-async function mediaUrl(f,folder){return await uploadFile(f,folder||"media")}
+var lastMediaWarn="";
+function uploadOnce(file,path,onProgress,timeoutMs){return new Promise(function(res,rej){
+var xhr=new XMLHttpRequest();xhr.open("POST",SB_URL+"/storage/v1/object/fotos-menu/"+path,true);
+xhr.setRequestHeader("apikey",SB_KEY);xhr.setRequestHeader("Authorization","Bearer "+SB_KEY);
+xhr.setRequestHeader("Content-Type",file.type||"application/octet-stream");xhr.setRequestHeader("x-upsert","true");
+xhr.timeout=timeoutMs||60000;
+if(xhr.upload&&onProgress)xhr.upload.onprogress=function(ev){if(ev.lengthComputable)onProgress(Math.round(ev.loaded*100/ev.total))};
+xhr.onload=function(){if(xhr.status>=200&&xhr.status<300)res(SB_URL+"/storage/v1/object/public/fotos-menu/"+path);
+else{var m="";try{var j=JSON.parse(xhr.responseText||"{}");m=j.message||j.error||""}catch(e){}var er=new Error(m||("Error "+xhr.status+" al subir el archivo"));er.status=xhr.status;rej(er)}};
+xhr.onerror=function(){rej(new Error("network: se cortó la conexión al subir el archivo"))};
+xhr.ontimeout=function(){rej(new Error("timeout: el archivo no terminó de subir en "+Math.round((timeoutMs||60000)/1000)+" segundos"))};
+xhr.onabort=function(){rej(new Error("abort: subida cancelada"))};
+try{xhr.send(file)}catch(e){rej(e)}})}
+async function uploadFile(file,folder,onProgress,timeoutMs){if(file.size>50*1024*1024)throw new Error("El archivo pasa de 50 MB");
+var ext=((file.name||"archivo.jpg").split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"bin",
+path=SLUG+"/"+folder+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+"."+ext;
+try{return await uploadOnce(file,path,onProgress,timeoutMs)}catch(e){
+if(file.size<=10*1024*1024&&!/bucket|permission|policy|413|50 MB/i.test(String(e.message||e))){
+if(onProgress)onProgress(0);return await uploadOnce(file,path,onProgress,timeoutMs)}
+throw e}}
+function fileToData(file){return new Promise(function(res,rej){var done=false,img=new Image(),url=URL.createObjectURL(file);
+function fin(fn,v){if(!done){done=true;try{URL.revokeObjectURL(url)}catch(e){}fn(v)}}
+setTimeout(function(){fin(rej,new Error("timeout: no se pudo leer la foto en este teléfono"))},15000);
+img.onload=function(){try{var s=Math.min(1,800/Math.max(1,img.width)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.width*s));c.height=Math.max(1,Math.round(img.height*s));
+c.getContext("2d").drawImage(img,0,0,c.width,c.height);var d=c.toDataURL("image/jpeg",.72);if(d.length>380000)d=c.toDataURL("image/jpeg",.5);fin(res,d)}catch(e){fin(rej,e)}};
+img.onerror=function(){fin(rej,new Error("No se pudo leer esa foto en este teléfono"))};img.src=url})}
+async function photoUrl(f,onProgress){lastMediaWarn="";try{return await uploadFile(f,"foto",onProgress)}catch(e){
+lastMediaWarn="⚠️ Esa foto no subió a la nube ("+plainErr(e)+"). Quedó guardada en el borrador de este teléfono y se reintentará al tocar Guardar y publicar.";
+return await fileToData(f)}}
+async function mediaUrl(f,folder,onProgress){return await uploadFile(f,folder||"media",onProgress)}
+function dataUrlToBlob(u){var parts=String(u).split(","),mime=(parts[0].match(/data:([^;]+)/)||[])[1]||"image/jpeg",
+bin=atob(parts.slice(1).join(",")),arr=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+var ext=mime.indexOf("png")>=0?"png":mime.indexOf("webp")>=0?"webp":mime.indexOf("video")===0?"mp4":"jpg";
+try{return new File([arr],"archivo."+ext,{type:mime})}catch(e){var b=new Blob([arr],{type:mime});b.name="archivo."+ext;return b}}
+function prodHash(p){var t=JSON.stringify([p.name,p.descr,p.price,p.priceText,p.cat,p.emoji,p.img,p.available,p.sort,p.code||""]),h=5381;
+for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return String(h)}
+function loadSyncedHashes(){try{return JSON.parse(localStorage.getItem(LS+"-synced")||"{}")}catch(e){return{}}}
+function saveSyncedHashes(m){try{localStorage.setItem(LS+"-synced",JSON.stringify(m))}catch(e){}}
+async function normalizeMediaBeforeSave(progress,deadline){var refs=[];
+function add(get,set,label){var v=get();if(v&&String(v).indexOf("data:")===0&&String(v).length>2000)refs.push({get:get,set:set,label:label})}
+add(function(){return cfg.bg},function(v){cfg.bg=v},"imagen de fondo 1");
+add(function(){return cfg.bg2},function(v){cfg.bg2=v},"imagen de fondo 2");
+(cfg.gallery||[]).forEach(function(g,i){add(function(){return g.img||g.url},function(v){g.img=v;delete g.url},"foto de galería "+(i+1))});
+((cfg.events||{}).media||[]).forEach(function(m,i){add(function(){return m.url||m.img},function(v){m.url=v;delete m.img},"foto de eventos "+(i+1))});
+products.forEach(function(p,i){add(function(){return p.img},function(v){p.img=v},"foto de producto "+(i+1))});
+var failed=0;
+for(var i=0;i<refs.length;i++){var r=refs[i],v=r.get();
+if(Date.now()>deadline){failed++;continue}
+progress("Subiendo a la nube "+r.label+" ("+(i+1)+" de "+refs.length+")…");
+try{var blob=dataUrlToBlob(v),remain=Math.max(10000,deadline-Date.now());
+var url=await uploadFile(blob,"media",function(pct){progress("Subiendo a la nube "+r.label+" ("+(i+1)+" de "+refs.length+"): "+pct+"%")},Math.min(60000,remain));
+r.set(url)}catch(e){failed++;
+if(String(v).indexOf("data:image")===0&&String(v).length>380000){try{r.set(await shrinkDataUrl(v,720,.68))}catch(e2){}}}}
+return{total:refs.length,failed:failed}}
+async function verifyPublished(){try{
+var rows=await sbJson("/rest/v1/negocios?slug=eq."+encodeURIComponent(SLUG)+"&select=configuracion,galeria,delivery_note",{timeout:12000});
+if(!rows||!rows[0])return{ok:false,error:"la fila de esta dirección no apareció en Supabase"};
+var b=rows[0],rc=(b.configuracion&&Object.keys(b.configuracion).length)?b.configuracion:null;
+if(!rc){var m=String(b.delivery_note||"").match(/<!--CFG:([\s\S]*?)-->/);if(m)try{rc=JSON.parse(m[1])}catch(e){}}
+if(!rc)return{ok:false,error:"la configuración no se pudo leer de vuelta"};
+var galWant=(cfg.gallery||[]).filter(function(g){return g.img||g.url}).length,
+galGot=Array.isArray(rc.gallery)?rc.gallery.filter(function(g){return g&&(g.img||g.url)}).length:(Array.isArray(b.galeria)?b.galeria.length:0),
+evWant=((cfg.events||{}).media||[]).filter(function(m){return m&&(m.url||m.img)}).length,
+evGot=(rc.events&&Array.isArray(rc.events.media))?rc.events.media.filter(function(m){return m&&(m.url||m.img)}).length:0;
+if(galGot<galWant||evGot<evWant)return{ok:false,error:"al leer de vuelta faltan fotos (galería "+galGot+" de "+galWant+", eventos "+evGot+" de "+evWant+")"};
+return{ok:true,error:""}}catch(e){return{ok:false,error:plainErr(e)}}}
 var musicOn=false,audioEl=null,ytStarted=false;
 function ytId(u){var m=String(u||"").match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/|music\.youtube\.com\/watch\?[^#]*v=)([A-Za-z0-9_-]{6,})/);return m?m[1]:""}
 function ytCmd(fn){var f=$("ytFrame");if(f&&f.contentWindow)f.contentWindow.postMessage(JSON.stringify({event:"command",func:fn,args:[]}),"*")}
@@ -668,9 +739,12 @@ openSheet('<button class="x" onclick="closeSheet()">✕</button><h2>Configura tu
 +'<button class="btn" id="saveAll" style="width:100%;margin-top:22px">Guardar y publicar</button><div class="err" id="saveErr"></div><div class="ok" id="saveOk"></div>');
 bindThemePicker();if($("openConfirm"))$("openConfirm").onclick=function(){snapshotDraft();readThemeEdit();openConfirmTool("","")};if($("openSuggest"))$("openSuggest").onclick=function(){snapshotDraft();openSuggestionTool()};renderContactEdit();renderPromoEdit();renderProdList();renderGalList();renderActionEdit();renderScheduleEdit();renderEventsEdit();
 if($("addSchedule"))$("addSchedule").onclick=function(){readNewCfgEdit();cfg.schedule.rows.push("");renderScheduleEdit();snapshotDraft();var rows=document.querySelectorAll(".schedRow");if(rows.length)rows[rows.length-1].focus()};
-if($("eventFiles"))$("eventFiles").onchange=async function(){var files=Array.prototype.slice.call(this.files||[]);if(!files.length)return;readNewCfgEdit();var ok=0;
-for(var i=0;i<files.length;i++){try{var url=await mediaUrl(files[i],"eventos");cfg.events.media.push({url:url,type:files[i].type.indexOf("video/")===0?"video":"image",caption:""});ok++}catch(e){}}
-this.value="";renderEventsEdit();render();snapshotDraft();if($("saveOk"))$("saveOk").textContent=ok?"✅ "+ok+" foto(s)/video(s) de eventos subido(s) a la nube. Toca Guardar y publicar.":"⚠️ No se pudo subir. Revisa conexión y que cada archivo pese menos de 50 MB."};if($("addContact"))$("addContact").onclick=function(){readContacts();cfg.phones.push({label:"",number:"",whatsapp:true,call:true,primary:false});renderContactEdit()};if(draftNotice)$("saveOk").textContent=draftNotice;
+if($("eventFiles"))$("eventFiles").onchange=async function(){var files=Array.prototype.slice.call(this.files||[]);if(!files.length)return;readNewCfgEdit();var ok=0,lastErr="";
+for(var i=0;i<files.length;i++){(function(idx){if($("saveOk"))$("saveOk").textContent="Subiendo eventos: archivo "+(idx+1)+" de "+files.length+"…"})(i);
+try{var url=await mediaUrl(files[i],"eventos",function(pct){if($("saveOk"))$("saveOk").textContent="Subiendo eventos: archivo "+(i+1)+" de "+files.length+": "+pct+"%"});cfg.events.media.push({url:url,type:files[i].type.indexOf("video/")===0?"video":"image",caption:""});ok++}catch(e){lastErr=plainErr(e)}}
+this.value="";renderEventsEdit();render();snapshotDraft();
+if($("saveOk"))$("saveOk").textContent=ok?"✅ "+ok+" de "+files.length+" foto(s)/video(s) de eventos subido(s) a la nube. Toca Guardar y publicar."+(lastErr?" No subió alguno: "+lastErr:""):"";
+if(!ok&&$("saveErr"))$("saveErr").textContent="⚠️ No se pudo subir: "+lastErr+". Revisa conexión y que cada archivo pese menos de 50 MB."};if($("addContact"))$("addContact").onclick=function(){readContacts();cfg.phones.push({label:"",number:"",whatsapp:true,call:true,primary:false});renderContactEdit()};if(draftNotice)$("saveOk").textContent=draftNotice;
 $("fBg").onchange=async function(){if(this.files[0]){cfg.bg=await photoUrl(this.files[0]);render();snapshotDraft()}};
 if($("delBg"))$("delBg").onclick=function(){cfg.bg="";render();snapshotDraft();bizEditor()};
 if($("fBg2"))$("fBg2").onchange=async function(){if(this.files[0]){cfg.bg2=await photoUrl(this.files[0]);render();snapshotDraft()}};
@@ -691,8 +765,14 @@ cfg.giro=this.value;cfg.sections=(GIROS[cfg.giro]||GIROS.otros).secs.slice();
 if(cfg.giro!=="comida"){if($("tEmptyTitle").value==="Menú en preparación")cfg.texts.emptyTitle=(GIROS[cfg.giro]||{}).emptyTitle||"Catálogo en preparación";
 if($("tEmptyText").value==="Estamos preparando lo de hoy. Vuelve en un momento.")cfg.texts.emptyText=(GIROS[cfg.giro]||{}).emptyText||""}
 saveLocal();render();bizEditor()};
-$("addGal").onclick=async function(){var f=$("galFile").files[0];if(!f)return;
-try{var url=f.type.indexOf("video/")===0?await mediaUrl(f,"galeria"):await photoUrl(f);cfg.gallery.push({img:url,type:f.type.indexOf("video/")===0?"video":"image",caption:$("galCap").value.trim()});$("galFile").value="";$("galCap").value="";renderGalList();render();snapshotDraft()}catch(e){if($("saveErr"))$("saveErr").textContent="⚠️ No se pudo subir ese archivo. Revisa conexión y que pese menos de 50 MB."}};
+$("addGal").onclick=async function(){var f=$("galFile").files[0];if(!f)return;var btnGal=$("addGal");btnGal.disabled=true;
+if($("saveOk"))$("saveOk").textContent="Subiendo a la galería…";
+try{var prog=function(pct){if($("saveOk"))$("saveOk").textContent="Subiendo a la galería: "+pct+"%"};
+var url=f.type.indexOf("video/")===0?await mediaUrl(f,"galeria",prog):await photoUrl(f,prog);
+cfg.gallery.push({img:url,type:f.type.indexOf("video/")===0?"video":"image",caption:$("galCap").value.trim()});$("galFile").value="";$("galCap").value="";renderGalList();render();snapshotDraft();
+if($("saveOk"))$("saveOk").textContent=lastMediaWarn||"✅ Foto/video de galería subido a la nube. Toca Guardar y publicar."}
+catch(e){if($("saveErr"))$("saveErr").textContent="⚠️ No se pudo subir ese archivo: "+plainErr(e)+". Revisa conexión y que pese menos de 50 MB."}
+btnGal.disabled=false};
 $("saveAll").onclick=async function(){cfg.name=$("fName").value.trim();cfg.frase=$("fFrase").value.trim();cfg.giro=$("fGiro").value;
 readContacts();cfg.facebook=$("fFb").value.trim();
 cfg.address=$("fAddr").value.trim();cfg.maps=$("fMaps").value.trim();cfg.game=$("fGame").value.trim();
@@ -715,26 +795,53 @@ var target=!products[first].name.trim()?$("pName"+first):$("pPrice"+first);
 if(target){target.scrollIntoView({behavior:"smooth",block:"center"});setTimeout(function(){target.focus()},350)}
 return}
 $("saveErr").textContent="";snapshotDraft();
-var totalToSync=products.length,snapshot=JSON.parse(JSON.stringify(products)),btn=$("saveAll");
-btn.disabled=true;btn.textContent="Guardando…";$("saveOk").textContent="Guardando… no cierres esta pantalla.";
-var ok=true,synced=0;
-try{ok=await pushBusiness();
-var lastErr="";for(var i=0;i<snapshot.length;i++){try{await pushProduct(snapshot[i]);products[i].id=snapshot[i].id;products[i].img=snapshot[i].img;synced++}catch(e){ok=false;lastErr=plainErr(e)}}
-}catch(e){ok=false}
-if(ok&&synced===totalToSync){
-clearDraft();saveLocal();
-try{await loadRemote(true)}catch(e){}
-if(products.length<totalToSync){products=snapshot;saveLocal()}
-if($("prodList"))renderProdList();render();
-$("saveOk").textContent="✅ Guardado y publicado en esta dirección ("+SITE_HOST+"): "+synced+" de "+totalToSync+" producto(s) sincronizado(s). Textos, fotos y videos quedaron en la nube.";
+var totalToSync=products.length,btn=$("saveAll"),deadline=Date.now()+120000;
+btn.disabled=true;btn.textContent="Guardando…";
+function progress(msg){if($("saveOk"))$("saveOk").textContent=msg;btn.textContent="Guardando…"}
+var bizRes={ok:false,mode:"",error:""},synced=0,lastErr="",mediaRes={total:0,failed:0},verify={ok:false,error:""};
+try{
+progress("Guardando… revisando fotos y videos en la nube.");
+mediaRes=await normalizeMediaBeforeSave(progress,deadline);
+snapshotDraft();
+var snapshot=JSON.parse(JSON.stringify(products));
+progress("Guardando textos, galería y eventos en la nube…");
+bizRes=await pushBusiness();
+var hashes=loadSyncedHashes(),queue=[];
+snapshot.forEach(function(pr,i){if(pr.id&&String(pr.id).length>20&&hashes[pr.id]===prodHash(pr))synced++;else queue.push(i)});
+progress("Textos guardados. Productos: "+synced+" de "+totalToSync+" sincronizado(s).");
+var cursor=0;
+async function worker(){while(cursor<queue.length){var idx=queue[cursor++];
+if(Date.now()>deadline){lastErr="se acabó el tiempo de espera de 2 minutos";return}
+try{await pushProduct(snapshot[idx]);products[idx].id=snapshot[idx].id;products[idx].img=snapshot[idx].img;
+if(snapshot[idx].id)hashes[snapshot[idx].id]=prodHash(snapshot[idx]);synced++}
+catch(e){lastErr=plainErr(e)}
+progress("Guardando productos: "+synced+" de "+totalToSync+" sincronizado(s)…")}}
+await Promise.all([worker(),worker(),worker()]);
+saveSyncedHashes(hashes);
+if(bizRes.ok){progress("Leyendo de vuelta para confirmar galería y eventos…");verify=await verifyPublished()}
+var allOk=bizRes.ok&&synced===totalToSync&&verify.ok;
+if(allOk){clearDraft()}else{editorDirty=true;snapshotDraft()}
+saveLocal();if($("prodList"))renderProdList();render();
+if(allOk){
+$("saveErr").textContent="";
+$("saveOk").textContent="✅ Guardado y publicado en esta dirección ("+SITE_HOST+"): "+synced+" de "+totalToSync+" producto(s) sincronizado(s). Galería y Cubrimos tus eventos quedaron en la nube y se leyeron de vuelta."
++(bizRes.mode==="compatible"?" Ojo: se publicó en modo compatible porque "+bizRes.error+".":"")
++(mediaRes.failed?" "+mediaRes.failed+" foto(s) quedaron dentro de la configuración publicada y se reintentará subirlas como archivo al guardar otra vez.":"");
 }else{
-products=snapshot;editorDirty=true;snapshotDraft();
-if($("prodList"))renderProdList();render();
 $("saveOk").textContent="";
-$("saveErr").textContent="⚠️ Se sincronizaron "+synced+" de "+totalToSync+" producto(s)"+(lastErr?": "+lastErr:"")+". Tu borrador quedó guardado en este teléfono, no se perdió. Toca Guardar y publicar otra vez.";
+var why=!bizRes.ok?("no se pudo publicar la configuración: "+bizRes.error)
+:synced<totalToSync?("se sincronizaron "+synced+" de "+totalToSync+" producto(s)"+(lastErr?": "+lastErr:""))
+:("se guardó, pero al confirmar faltó algo: "+verify.error);
+$("saveErr").textContent="⚠️ No terminó completo: "+why+". Tu borrador quedó guardado en este teléfono, no se perdió nada. Revisa conexión y toca Guardar y publicar otra vez: lo ya sincronizado no se vuelve a subir.";
 }
+}catch(e){
+editorDirty=true;try{snapshotDraft()}catch(e2){}
+if($("saveOk"))$("saveOk").textContent="";
+if($("saveErr"))$("saveErr").textContent="⚠️ No se pudo terminar de guardar: "+plainErr(e)+". Tu borrador quedó guardado en este teléfono, no se perdió nada. Toca Guardar y publicar otra vez.";
+}finally{
 btn.disabled=false;btn.textContent="Guardar y publicar";
-musicOn=false;ytStarted=false;$("ytHolder").innerHTML="";if(audioEl){audioEl.pause();audioEl=null}startMusic()}}
+musicOn=false;ytStarted=false;$("ytHolder").innerHTML="";if(audioEl){audioEl.pause();audioEl=null}startMusic();
+}}}
 
 function newAction(title,icon,extra){var f={name:true,phone:true,date:false,time:false,message:true,address:false};Object.assign(f,extra||{});
 return{id:"op"+Date.now()+Math.floor(Math.random()*999),title:title,icon:icon||"",description:"",on:true,order:(cfg.actions||[]).length+1,fields:f}}
@@ -801,7 +908,7 @@ box.querySelectorAll("[data-delsched]").forEach(function(b){b.onclick=function()
 function renderEventsEdit(){var box=$("eventList");if(!box)return;normalizeCfg();
 box.innerHTML=cfg.events.media.length?cfg.events.media.map(function(m,i){return'<div class="edit"><div class="top">'+(m.type==="video"?'<video class="mediaThumb" src="'+esc(m.url)+'" muted playsinline></video>':'<img class="mediaThumb" src="'+esc(m.url)+'">')+'<div style="flex:1"><b>'+(m.type==="video"?"Video":"Foto")+' '+(i+1)+'</b></div><button type="button" class="mini red" data-delevent="'+i+'">Eliminar</button></div><label>Texto sobre esta foto/video (opcional)</label><input class="eventCap" data-eventcap="'+i+'" value="'+esc(m.caption||"")+'"></div>'}).join(""):'<p class="sub">Todavía no hay fotos ni videos de eventos.</p>';
 box.querySelectorAll("[data-delevent]").forEach(function(b){b.onclick=function(){readNewCfgEdit();cfg.events.media.splice(Number(b.dataset.delevent),1);renderEventsEdit();render();snapshotDraft()}})}
-window.closeSheet=closeSheet;applyInferredGiro();normProducts();render();startMusic(false);
+window.closeSheet=closeSheet;restoreDraft(7*24*60*60*1000);applyInferredGiro();normProducts();render();startMusic(false);
 if(!sessionStorage.getItem("v-"+SLUG)){sessionStorage.setItem("v-"+SLUG,"1");bump("visitas")}
 loadRemote().then(function(){var _q=new URLSearchParams(location.search);if(_q.get("confirmar"))openConfirmTool(_q.get("confirmar"),_q.get("min")||"")});setInterval(function(){if(!$("sheet").classList.contains("open"))loadRemote()},15000);
 </script></body></html>
