@@ -119,14 +119,14 @@ function normNameKey(v){return String(v||"").normalize("NFD").replace(/[\u0300-\
 var cfg={name:"",frase:"",giro:"otros",whatsapp:"",facebook:"",phone:"",address:"",maps:"",bg:"",bg2:"",bg2Caption:"",youtube:"",music:"",game:"",delivery:false,deliveryCost:0,deliveryCostText:"",deliveryMinutes:0,
 promos:[{on:false,title:"Recompensa",text:""},{on:false,title:"Promoción del día",text:""},{on:false,title:"Cliente frecuente",text:""}],gallery:[],bizKeyHash:"",adminHash:"",
 schedule:{title:"HORARIOS DE SERVICIO",rows:[],effect:"deslizar",speed:4},
-suggestion:{on:true,title:"Caja de sugerencias",button:"💬 Dejar mi sugerencia",message:"Tu opinión es muy importante para nosotros, déjanos tu comentario para poder mejorar nuestro servicio."},
+suggestion:{on:true,title:"Caja de sugerencias",whatsapp:"",button:"💬 Dejar mi sugerencia",message:"Tu opinión es muy importante para nosotros, déjanos tu comentario para poder mejorar nuestro servicio."},
 events:{on:true,title:"Cubrimos tus eventos",speed:4,transition:"fundido",phrases:"",media:[]},legacyPending:"",
 texts:{deliveryLabel:"Entrega a domicilio con costo extra",deliveryLegend:"El costo puede variar por lluvia o distancia.",deliveryTime:"{min} min aprox.",pickupLabel:"Paso por él",orderButton:"Enviar pedido por WhatsApp",viewOrder:"Ver mi pedido",galleryTitle:"Galería",emptyTitle:"Catálogo en preparación",emptyText:"Estamos preparando lo disponible. Vuelve en un momento."},
 sections:null,actions:[],phones:[],autoReply:"Tu pedido ya fue recibido, y estará listo en {min} minutos. Gracias por tu preferencia.",effects:{general:"ninguno",intensity:"suave",perSection:[]},theme:{preset:"clasico",primary:"#e8452c",accent:"#0f766e",bg:"#fff8f0"}};
 function normalizeCfg(){if(!Array.isArray(cfg.actions))cfg.actions=[];if(!Array.isArray(cfg.sections)||cfg.sections.length<1)cfg.sections=null;if(!Array.isArray(cfg.gallery))cfg.gallery=[];if(!Array.isArray(cfg.phones))cfg.phones=[];if(!Array.isArray(cfg.promos))cfg.promos=[];
 if(!cfg.effects)cfg.effects={general:"ninguno",intensity:"suave",perSection:[]};if(!cfg.theme)cfg.theme={preset:"clasico",primary:"#e8452c",accent:"#0f766e",bg:"#fff8f0"};
 cfg.schedule=Object.assign({title:"HORARIOS DE SERVICIO",rows:[],effect:"deslizar",speed:4},cfg.schedule||{});if(!Array.isArray(cfg.schedule.rows))cfg.schedule.rows=[];
-cfg.suggestion=Object.assign({on:true,title:"Caja de sugerencias",button:"💬 Dejar mi sugerencia",message:"Tu opinión es muy importante para nosotros, déjanos tu comentario para poder mejorar nuestro servicio."},cfg.suggestion||{});
+cfg.suggestion=Object.assign({on:true,title:"Caja de sugerencias",whatsapp:"",button:"💬 Dejar mi sugerencia",message:"Tu opinión es muy importante para nosotros, déjanos tu comentario para poder mejorar nuestro servicio."},cfg.suggestion||{});if(cfg.suggestion.whatsapp==null)cfg.suggestion.whatsapp="";cfg.suggestion.whatsapp=String(cfg.suggestion.whatsapp).trim();
 cfg.events=Object.assign({on:true,title:"Cubrimos tus eventos",speed:4,transition:"fundido",phrases:"",media:[]},cfg.events||{});if(!Array.isArray(cfg.events.media))cfg.events.media=[];
 if(cfg.bg2==null)cfg.bg2="";if(cfg.bg2Caption==null)cfg.bg2Caption="";if(cfg.deliveryCostText==null)cfg.deliveryCostText=cfg.deliveryCost?String(cfg.deliveryCost):""}
 function mergeCfg(src){if(!src||typeof src!=="object")return;var keepBiz=cfg.bizKeyHash,keepAdmin=cfg.adminHash,texts=cfg.texts,sched=cfg.schedule,sugg=cfg.suggestion,ev=cfg.events;
@@ -249,6 +249,8 @@ function renderContactEdit(){var box=$("contactEdit");if(!box)return;var list=(A
 box.innerHTML=list.map(function(c,i){return'<div data-contact-row style="border:1px solid #ddd;border-radius:14px;padding:10px;margin:8px 0"><label>Etiqueta</label><input class="cLabel" value="'+esc(c.label)+'" placeholder="Ej. Pedidos, Sucursal, Reparto"><label>Número (10 dígitos)</label><input class="cNumber" inputmode="tel" value="'+esc(c.number)+'" placeholder="Escribe los 10 dígitos"><div class="switch"><span>WhatsApp</span><input type="checkbox" class="cWa"'+(c.whatsapp?" checked":"")+'></div><div class="switch"><span>Llamadas</span><input type="checkbox" class="cCall"'+(c.call?" checked":"")+'></div><div class="switch"><span>Principal para pedidos</span><input type="radio" name="cPrimary" class="cPrimary"'+(c.primary?" checked":"")+'></div><button type="button" class="btn ghost cRemove" style="width:100%">Quitar número</button></div>'}).join("");
 box.querySelectorAll(".cRemove").forEach(function(b){b.onclick=function(){readContacts();var idx=Array.prototype.indexOf.call(box.querySelectorAll("[data-contact-row]"),b.closest("[data-contact-row]"));cfg.phones.splice(idx,1);renderContactEdit();snapshotDraft()}})}
 function fbUrl(){var f=String(cfg.facebook||"").trim();if(!f)return"";return/^https?:\/\//i.test(f)?f:"https://www.facebook.com/"+f.replace(/^@|^(www\.)?facebook\.com\//i,"")}
+function suggestionOwnWa(){normalizeCfg();return String(cfg.suggestion.whatsapp||"").trim()}
+function suggestionWaNum(){var raw=suggestionOwnWa();if(raw)return validMxPhone(raw)?"52"+mxDigits(raw):"";return waNum()}
 function inferGiro(){var t=(SLUG+" "+(cfg.name||"")).toLowerCase();
 if(/ropa|boutique|novedades|moda|vestidos/.test(t))return"ropa";
 if(/tacos|comida|cocina|pozol|antojitos/.test(t))return"comida";return""}
@@ -411,9 +413,10 @@ var vid=stage.querySelector("video");if(vid){var pr=vid.play();if(pr&&pr.catch)p
 var im=stage.querySelector("img");if(im)im.onerror=function(){if(media.length>1)show()}}else{stage.hidden=true;stage.innerHTML=""}
 if(phrases.length){ph.hidden=false;ph.textContent=phrases[eventPhraseIdx%phrases.length];eventPhraseIdx++}else{ph.hidden=true;ph.textContent=""}}
 show();if(media.length>1||phrases.length>1){var sec2=Math.max(2,Math.min(30,parseMoney(ev.speed)||4));eventTimer=setInterval(show,sec2*1000)}}
-function renderSuggestion(){normalizeCfg();var sg=cfg.suggestion,sec=$("suggestSec");if(!sec)return;var show=sg.on!==false&&String(sg.message||"").trim()&&(waNum()||fbUrl());sec.hidden=!show;if(!show)return;
-$("suggestTitle").textContent=sg.title||"Caja de sugerencias";$("suggestText").textContent=sg.message||"";$("suggestBtn").textContent=sg.button||"💬 Dejar mi sugerencia";
-$("suggestBtn").onclick=function(){var msg=(sg.message||"")+"\n\nMi comentario: ";if(waNum())window.open("https://wa.me/"+waNum()+"?text="+encodeURIComponent(msg),"_blank");else window.open(fbUrl(),"_blank")}}
+function renderSuggestion(){normalizeCfg();var sg=cfg.suggestion,sec=$("suggestSec");if(!sec)return;var show=sg.on!==false&&String(sg.message||"").trim();sec.hidden=!show;if(!show)return;
+var title=String(sg.title||"").trim(),dest=suggestionWaNum(),fb=suggestionOwnWa()?"":fbUrl(),btn=$("suggestBtn");
+$("suggestTitle").textContent=title;$("suggestTitle").hidden=!title;$("suggestText").textContent=sg.message||"";btn.textContent=sg.button||"💬 Dejar mi sugerencia";btn.hidden=!(dest||fb);btn.disabled=!(dest||fb);
+btn.onclick=function(){var msg=(sg.message||"")+"\n\nMi comentario: ";if(dest)window.open("https://wa.me/"+dest+"?text="+encodeURIComponent(msg),"_blank");else if(fb)window.open(fb,"_blank")}}
 function openSuggestionTool(){normalizeCfg();var sg=cfg.suggestion;openSheet('<button class="x" onclick="closeSheet()">✕</button><h2>'+esc(sg.title||"Caja de sugerencias")+'</h2><p class="sub">Mensaje listo para enviar al cliente por WhatsApp.</p>'
 +'<label>Teléfono del cliente (10 dígitos)</label><input id="sgPhone" inputmode="tel" placeholder="Escribe los 10 dígitos">'
 +'<label>Mensaje listo para enviar</label><textarea id="sgMsg" rows="4">'+esc(sg.message||"")+'</textarea>'
@@ -644,6 +647,8 @@ galGot=Array.isArray(rc.gallery)?rc.gallery.filter(function(g){return g&&(g.img|
 evWant=((cfg.events||{}).media||[]).filter(function(m){return m&&(m.url||m.img)}).length,
 evGot=(rc.events&&Array.isArray(rc.events.media))?rc.events.media.filter(function(m){return m&&(m.url||m.img)}).length:0;
 if(galGot<galWant||evGot<evWant)return{ok:false,error:"al leer de vuelta faltan fotos (galería "+galGot+" de "+galWant+", eventos "+evGot+" de "+evWant+")"};
+var suggWant=cfg.suggestion||{},suggGot=rc.suggestion||{};
+if(String(suggGot.title||"")!==String(suggWant.title||"")||mxDigits(suggGot.whatsapp||"")!==mxDigits(suggWant.whatsapp||""))return{ok:false,error:"al leer de vuelta no coincidieron el título o el número de la caja de sugerencias"};
 return{ok:true,error:""}}catch(e){return{ok:false,error:plainErr(e)}}}
 var musicOn=false,audioEl=null,ytStarted=false;
 function ytId(u){var m=String(u||"").match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/|music\.youtube\.com\/watch\?[^#]*v=)([A-Za-z0-9_-]{6,})/);return m?m[1]:""}
@@ -742,7 +747,8 @@ openSheet('<button class="x" onclick="closeSheet()">✕</button><h2>Configura tu
 +'<label>Tiempo de entrega (minutos)</label><input id="fMinutes" type="text" inputmode="text" autocomplete="off" placeholder="Ej. 25 a 30" value="'+esc(cfg.deliveryMinutes||"")+'">'
 +'<label>Mensaje de confirmación al cliente</label><textarea id="fAutoReply" rows="3">'+esc(cfg.autoReply||"")+'</textarea><p class="sub">Usa {min} para el tiempo de entrega. No va pegado al pedido del cliente: al recibirlo, toca el enlace corto Confirmar pedido y este mensaje aparece listo para enviar con un toque. La página no puede detectar sola que WhatsApp recibió el pedido ni enviar sola.</p>'
 +'<h2 class="sec" style="font-size:20px">Caja de sugerencias</h2><div class="switch"><span>Mostrar caja de sugerencias</span><input type="checkbox" id="suggOn"'+(cfg.suggestion.on!==false?" checked":"")+'></div>'
-+'<label>Título de la caja de sugerencias</label><input id="suggTitle" value="'+esc(cfg.suggestion.title||"")+'">'
++'<label>Título visible de la caja de comentarios / sugerencias</label><input id="suggTitle" value="'+esc(cfg.suggestion.title||"")+'" placeholder="Caja de sugerencias">'
++'<label>Número de WhatsApp para recibir sugerencias (opcional)</label><input id="suggWhats" type="tel" inputmode="tel" autocomplete="tel" value="'+esc(cfg.suggestion.whatsapp||"")+'" placeholder="10 dígitos. Vacío = número principal de pedidos"><p class="sub">Este número es solo para comentarios y sugerencias; puede ser distinto al de pedidos. Si lo dejas vacío, se usa el WhatsApp principal.</p>'
 +'<label>Texto del botón</label><input id="suggButton" value="'+esc(cfg.suggestion.button||"")+'">'
 +'<label>Mensaje de WhatsApp de la caja de sugerencias</label><textarea id="suggMsg" rows="3">'+esc(cfg.suggestion.message||"")+'</textarea>'
 +'<label>Texto del tiempo</label><input id="tDeliveryTime" value="'+esc(txt("deliveryTime"))+'" placeholder="Ej. {min} min aprox.">'
@@ -827,6 +833,8 @@ cfg.sections=secLabels().map(function(_,i){return $("tSec"+i)?$("tSec"+i).value.
 cfg.actions=cfg.actions.filter(function(a){return a.title.trim()});
 if($("fYt").value.trim()){cfg.youtube=$("fYt").value.trim();cfg.music=""}else if(!cfg.music)cfg.youtube="";
 readPromoEdit();readProdList();
+var suggRawSave=cfg.suggestion&&String(cfg.suggestion.whatsapp||"").trim();
+if(cfg.suggestion&&cfg.suggestion.on!==false&&suggRawSave&&!validMxPhone(suggRawSave)){snapshotDraft();$("saveOk").textContent="";$("saveErr").textContent="⚠️ No se guardó: el número de WhatsApp para sugerencias no es válido. Escribe 10 dígitos de México (puedes poner +52 antes) o déjalo vacío para usar el número principal. Después toca Guardar y publicar otra vez.";var suggTarget=$("suggWhats");if(suggTarget){suggTarget.classList.add("invalid");suggTarget.scrollIntoView({behavior:"smooth",block:"center"});setTimeout(function(){suggTarget.focus()},350)}return}
 var bad=[];products.forEach(function(p,i){var n=$("pName"+i),pr=$("pPrice"+i);
 if(n)n.classList.toggle("invalid",!p.name.trim());
 if(pr)pr.classList.toggle("invalid",!(Number(p.price)>0));
@@ -942,7 +950,7 @@ document.querySelectorAll("[data-delgal]").forEach(function(b){b.onclick=functio
 function readNewCfgEdit(){normalizeCfg();
 if($("fBg2Cap"))cfg.bg2Caption=$("fBg2Cap").value.trim();
 if($("schedTitle")){cfg.schedule.title=$("schedTitle").value.trim();cfg.schedule.rows=Array.prototype.map.call(document.querySelectorAll(".schedRow"),function(x){return x.value.trim()});cfg.schedule.effect=$("schedEffect").value;cfg.schedule.speed=parseMoney($("schedSpeed").value)||4}
-if($("suggOn"))cfg.suggestion={on:$("suggOn").checked,title:$("suggTitle").value.trim(),button:$("suggButton").value.trim(),message:$("suggMsg").value.trim()};
+if($("suggOn")){var suggRaw=$("suggWhats")?$("suggWhats").value.trim():"";cfg.suggestion={on:$("suggOn").checked,title:$("suggTitle").value.trim(),whatsapp:validMxPhone(suggRaw)?mxDigits(suggRaw):suggRaw,button:$("suggButton").value.trim(),message:$("suggMsg").value.trim()}};
 if($("eventOn")){document.querySelectorAll(".eventCap").forEach(function(inp){var m=cfg.events.media[Number(inp.dataset.eventcap)];if(m)m.caption=inp.value.trim()});
 cfg.events.on=$("eventOn").checked;cfg.events.title=$("eventTitle").value.trim();cfg.events.phrases=$("eventPhrasesEdit").value;cfg.events.transition=$("eventTransition").value;cfg.events.speed=parseMoney($("eventSpeed").value)||4}}
 function renderScheduleEdit(){var box=$("scheduleEdit");if(!box)return;normalizeCfg();if(!cfg.schedule.rows.length)cfg.schedule.rows=[""];
